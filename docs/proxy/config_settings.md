@@ -1794,6 +1794,8 @@ Size for the total number of waiting requests across deployments and workers. Te
 | COROUTINE_CHECKER_MAX_SIZE_IN_MEMORY | Maximum size for CoroutineChecker in-memory cache. Default is 1000
 | DEFAULT_SHARED_HEALTH_CHECK_TTL | Time-to-live in seconds for cached health check results in shared health check mode. Default is 300 (5 minutes)
 | DEFAULT_SHARED_HEALTH_CHECK_LOCK_TTL | Time-to-live in seconds for health check lock in shared health check mode. Default is 60 (1 minute)
+| WIZ_AI_GUARDRAIL_API_BASE | <SinceVersion v="1.116.0" /> LiteLLM API base of your Wiz AI guardrail gateway, used by `guardrail: wiz` when the guardrail sets no `api_base`. [Further docs](./guardrails/wiz)
+| WIZ_AI_GUARDRAIL_API_KEY | <SinceVersion v="1.116.0" /> Wiz AI guardrail service account key, used by `guardrail: wiz` when the guardrail sets no `api_key`. [Further docs](./guardrails/wiz)
 | ZSCALER_AI_GUARD_API_KEY | API key for Zscaler AI Guard service
 | ZSCALER_AI_GUARD_POLICY_ID | Policy ID for Zscaler AI Guard guardrails
 | ZSCALER_AI_GUARD_URL | Base URL for Zscaler AI Guard API. Default is https://api.us1.zseclipse.net/v1/detection/execute-policy
