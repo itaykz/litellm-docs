@@ -110,8 +110,50 @@ The request reaches the model and the response comes back unchanged.
 | `api_key` | Yes, unless `WIZ_AI_GUARDRAIL_API_KEY` is set | The Wiz service account key, sent as the `x-api-key` header. |
 | `fail_on_error` | No | What to do on any Wiz error, including a rejected key. `true` (default) blocks the call. `false` lets it through unchecked. |
 | `unreachable_fallback` | No | What to do when Wiz cannot be reached (timeouts, connection errors, and HTTP 502, 503, or 504). `"fail_closed"` (default) blocks the call. `"fail_open"` lets it through unchecked while other errors still block. Only applies while `fail_on_error` is `true`. |
+| `additional_provider_specific_params` | No | Values sent with every check. Set `agent_runtime_arn` and `agent_version` when the proxy serves one Amazon Bedrock AgentCore agent. See [Agent identity](#agent-identity). |
+| `extra_headers` | No | More request header names whose values Wiz receives. The agent identity headers are always sent. |
+| `num_retries` | No | Retries for a failed Wiz call. Default 0. |
+| `streaming_buffer_until_moderated` | No | `true` withholds a streamed response until Wiz has checked all of it. See [Streaming](#streaming). |
+| `streaming_end_of_stream_only` | No | `true` checks a streamed response once at the end instead of every few chunks. |
+| `streaming_sampling_rate` | No | How often `post_call` checks a streamed response, in chunks. Default 5. |
+| `streaming_transform_mode` | No | `"block_only"` (default) only ends a stream that Wiz blocks. `"incremental_diff"` also streams the text Wiz rewrote. |
 
 The params can sit directly under `litellm_params` or under `litellm_params.optional_params`. When both are set, `optional_params` wins.
+
+## Agent identity
+
+Wiz can attribute each call to the Amazon Bedrock AgentCore agent that made it. On a proxy shared by many agents, each agent sends two headers with its requests, and the guardrail forwards them to Wiz without any config:
+
+```shell
+curl -sSLX POST 'http://0.0.0.0:4000/v1/chat/completions' \
+--header 'Authorization: Bearer sk-your-key' \
+--header 'Content-Type: application/json' \
+--header 'x-litellm-agent-runtime-arn: arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/support_agent-a1b2c3' \
+--header 'x-litellm-agent-version: 3' \
+--data '{"model": "{{openai_small}}", "messages": [{"role": "user", "content": "Hello"}]}'
+```
+
+When a proxy serves a single agent, set the identity on the guardrail instead, and every call carries it. The config wins over the headers when both are present.
+
+```yaml title="config.yaml"
+guardrails:
+  - guardrail_name: wiz
+    litellm_params:
+      guardrail: wiz
+      mode: [pre_call, post_call]
+      default_on: true
+      additional_provider_specific_params:
+        agent_runtime_arn: arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/support_agent-a1b2c3
+        agent_version: "3"
+```
+
+Wiz receives the values of other request headers only when you list them in `extra_headers`. It sees the names of the rest with the value hidden.
+
+## Migrating from generic_guardrail_api
+
+If you connected Wiz with the `generic_guardrail_api` snippet from the Wiz portal, change `guardrail: generic_guardrail_api` to `guardrail: wiz` and keep the rest of the entry. The API base, key, failure settings, `additional_provider_specific_params`, `extra_headers`, `num_retries`, and the streaming settings all carry over. The proxy logs a warning at startup for `headers` and `forward_messages_as_sent`, which the Wiz guardrail ignores.
+
+Two things change after the switch. A blocked call names your guardrail in its error and in the guardrail logs instead of `generic_guardrail_api`. The guardrail also stops reading `GENERIC_GUARDRAIL_API_BASE`, so set `api_base` or `WIZ_AI_GUARDRAIL_API_BASE`.
 
 ## Failure behavior
 
@@ -122,6 +164,8 @@ The guardrail fails closed. If Wiz is unreachable or rejects the key, LiteLLM an
 With `stream: true`, `pre_call` checks the prompt before the stream starts, and a blocked prompt gets the same 400 as a non-streaming call.
 
 `post_call` checks the streamed response while it arrives. The first chunks reach the client before Wiz answers, so a client can see the start of a response that Wiz then blocks. When Wiz blocks, the stream ends with an error event that carries the reason from Wiz, followed by `[DONE]`. The HTTP status stays 200 because the stream has already started, so clients that stream must read the error event to tell a block from a normal end.
+
+To keep a blocked response from reaching the client at all, set `streaming_buffer_until_moderated: true`. LiteLLM then holds the stream until Wiz has checked the full response, and a blocked response gets the same 400 as a non-streaming call. The client waits for the whole response before the first chunk arrives.
 
 ## Further reading
 
